@@ -66,6 +66,7 @@ tab-size = 4
 #include "btop_input.hpp"
 #include "btop_log.hpp"
 #include "btop_menu.hpp"
+#include "btop_resume.hpp"
 #include "btop_shared.hpp"
 #include "btop_theme.hpp"
 #include "btop_tools.hpp"
@@ -241,6 +242,9 @@ void clean_quit(int sig) {
 
 	if (Term::initialized) {
 		Input::clear();
+		//? Exit code 0 means the user quit, so the terminal should not start btop again.
+		//? SIGHUP and SIGTERM end btop without reaching this point and the record is kept.
+		if (sig == 0) Resume::clear();
 		Term::restore();
 	}
 
@@ -270,6 +274,8 @@ static void _sleep() {
 //* Handler for SIGCONT; re-initialize terminal and force a resize event
 static void _resume() {
 	Term::init();
+	//? Report again in case another program replaced the record while btop was stopped
+	Resume::report();
 	term_resize(true);
 }
 
@@ -857,6 +863,9 @@ static auto configure_tty_mode(std::optional<bool> force_tty) {
 		}
 	}
 
+	//? Read the Program Resume token before anything is started that could inherit it
+	Resume::init(args);
+
 	Global::debug = cli.debug;
 
 	{
@@ -1010,6 +1019,9 @@ static auto configure_tty_mode(std::optional<bool> force_tty) {
 	if (Term::current_tty != "unknown") {
 		Logger::info("Running on {}", Term::current_tty);
 	}
+
+	//? Tell the terminal how to start btop again if the terminal restarts
+	Resume::report();
 
 	configure_tty_mode(cli.force_tty);
 
